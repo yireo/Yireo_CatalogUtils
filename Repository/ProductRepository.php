@@ -96,7 +96,7 @@ class ProductRepository implements ProductRepositoryInterface
     public function getFirstProductInListing(SearchCriteriaBuilder $searchCriteriaBuilder): ProductInterface
     {
         $searchCriteriaBuilder->setPageSize(1);
-        $searchCriteriaBuilder->setCurrentPage(0);
+        $searchCriteriaBuilder->setCurrentPage(1);
         $searchResults = $this->getList($searchCriteriaBuilder->create());
         $products = $searchResults->getItems();
 
@@ -117,7 +117,7 @@ class ProductRepository implements ProductRepositoryInterface
      */
     public function save(ProductInterface $product, $saveOptions = false)
     {
-        return $this->productRepository->save($product);
+        return $this->productRepository->save($product, $saveOptions);
     }
 
     /**

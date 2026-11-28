@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace Yireo\CatalogUtils\Test\Unit\Repository;
 
+use Magento\Eav\Model\Entity\Collection\AbstractCollection;
 use Magento\Framework\Api\Filter;
 use Magento\Framework\Api\ObjectFactory;
 use Magento\Framework\Api\Search\FilterGroup;
 use Magento\Framework\Api\Search\FilterGroupBuilder;
+use Magento\Framework\Api\Search\SearchCriteria;
 use Magento\Framework\Api\SortOrder;
 use Magento\Framework\Api\SortOrderBuilder;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Phrase;
 use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Yireo\CatalogUtils\Repository\CommonSearchCriteria;
 use Yireo\CatalogUtils\Repository\CommonSearchCriteriaBuilder;
 
 class CommonSearchCriteriaBuilderTest extends TestCase
@@ -22,6 +27,8 @@ class CommonSearchCriteriaBuilderTest extends TestCase
      * @var Filter[]
      */
     private array $addedFilters = [];
+
+    private ?string $createdType = null;
 
     public function testAddSortByPrimaryKey(): void
     {
@@ -39,6 +46,39 @@ class CommonSearchCriteriaBuilderTest extends TestCase
 
         $builder = $this->createBuilder(null, $sortOrderBuilder);
         $this->assertSame($builder, $builder->addSortByPrimaryKey());
+    }
+
+    public function testAddSortByPrimaryKeyUsesDescendingDirection(): void
+    {
+        $sortOrderBuilder = $this->getMockBuilder(SortOrderBuilder::class)
+            ->disableOriginalConstructor()
+            ->getMock();
+        $sortOrderBuilder->expects($this->once())
+            ->method('setDirection')
+            ->with(AbstractCollection::SORT_ORDER_DESC)
+            ->willReturnSelf();
+        $sortOrderBuilder->method('setField')->willReturnSelf();
+
+        $this->createBuilder(null, $sortOrderBuilder)->addSortByPrimaryKey();
+    }
+
+    public function testAddWebsiteIdFilterPropagatesStoreManagerException(): void
+    {
+        $storeManager = $this->createStoreManager(null);
+        $storeManager->method('getWebsite')->willThrowException(new LocalizedException(new Phrase('No website')));
+
+        $builder = $this->createBuilder($storeManager);
+        $this->expectException(LocalizedException::class);
+        $builder->addWebsiteIdFilter();
+    }
+
+    public function testCreateReturnsCommonSearchCriteria(): void
+    {
+        $builder = $this->createBuilder();
+        $builder->create();
+
+        $this->assertSame(CommonSearchCriteria::class, $this->createdType);
+        $this->assertTrue(is_subclass_of($this->createdType, SearchCriteria::class));
     }
 
     public function testAddWebsiteIdFilterWithExplicitWebsiteId(): void
@@ -140,6 +180,14 @@ class CommonSearchCriteriaBuilderTest extends TestCase
         $objectFactory = $this->getMockBuilder(ObjectFactory::class)
             ->disableOriginalConstructor()
             ->getMock();
+        $objectFactory->method('create')->willReturnCallback(
+            function (string $type) {
+                $this->createdType = $type;
+                return $this->getMockBuilder(SearchCriteria::class)
+                    ->disableOriginalConstructor()
+                    ->getMock();
+            }
+        );
 
         $filterGroup = $this->getMockBuilder(FilterGroup::class)
             ->disableOriginalConstructor()
