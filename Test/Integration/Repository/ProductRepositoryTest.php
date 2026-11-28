@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yireo\CatalogUtils\Test\Integration\Repository;
 
 use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\Product\Type;
 use Magento\Catalog\Model\Product\Visibility;
@@ -12,6 +13,7 @@ use Magento\Catalog\Model\ResourceModel\Product as ProductResource;
 use Magento\Framework\Api\Filter;
 use Magento\Framework\Api\ObjectFactory;
 use Magento\Framework\Api\Search\FilterGroupBuilder;
+use Magento\Framework\Api\Search\SearchCriteria;
 use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Exception\CouldNotSaveException;
@@ -140,6 +142,7 @@ class ProductRepositoryTest extends TestCase
         $storeId = (int)ObjectManager::getInstance()->get(StoreRepositoryInterface::class)->get('default')->getId();
         $repository = $this->getProductRepository();
         $product = $repository->get('simple-1', false, $storeId, true);
+        $this->assertInstanceOf(Product::class, $product);
         $product->setStoreId($storeId)->setName('CatalogUtils Store Name');
         ObjectManager::getInstance()->get(ProductResource::class)->saveAttribute($product, 'name');
 
@@ -191,7 +194,7 @@ class ProductRepositoryTest extends TestCase
             $objectManager->create(SortOrderBuilder::class),
             $objectManager->get(StoreManagerInterface::class)
         ) extends ProductSearchCriteriaBuilder {
-            public ?ProductSearchCriteria $createdSearchCriteria = null;
+            public ?SearchCriteria $createdSearchCriteria = null;
 
             public function create()
             {
