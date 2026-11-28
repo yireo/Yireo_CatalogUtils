@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Yireo\CatalogUtils\Test\Integration\Repository;
 
+use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\Product\Type;
 use Magento\Catalog\Model\Product\Visibility;
+use Magento\Catalog\Model\ResourceModel\Product as ProductResource;
 use Magento\Framework\Api\Filter;
+use Magento\Framework\Api\ObjectFactory;
+use Magento\Framework\Api\Search\FilterGroupBuilder;
+use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Exception\CouldNotSaveException;
 use Magento\Framework\Exception\InputException;
@@ -15,8 +20,11 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Exception\NotFoundException;
 use Magento\Framework\Exception\StateException;
 use Magento\Framework\Registry;
+use Magento\Store\Api\StoreRepositoryInterface;
+use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Yireo\CatalogUtils\Repository\ProductRepository;
+use Yireo\CatalogUtils\Repository\ProductSearchCriteria;
 use Yireo\CatalogUtils\Repository\ProductSearchCriteriaBuilder;
 
 class ProductRepositoryTest extends TestCase
@@ -116,6 +124,87 @@ class ProductRepositoryTest extends TestCase
 
         $this->expectException(NotFoundException::class);
         $repository->getFirstProductInListing($searchCriteriaBuilder);
+    }
+
+    public function testRepositoryIsResolvableAndImplementsInterface(): void
+    {
+        $this->assertInstanceOf(ProductRepositoryInterface::class, $this->getProductRepository());
+    }
+
+    /**
+     * @magentoDbIsolation disabled
+     * @magentoDataFixture Magento/Catalog/_files/products_with_websites_and_stores.php
+     */
+    public function testGetWithStoreIdReturnsStoreSpecificData(): void
+    {
+        $storeId = (int)ObjectManager::getInstance()->get(StoreRepositoryInterface::class)->get('default')->getId();
+        $repository = $this->getProductRepository();
+        $product = $repository->get('simple-1', false, $storeId, true);
+        $product->setStoreId($storeId)->setName('CatalogUtils Store Name');
+        ObjectManager::getInstance()->get(ProductResource::class)->saveAttribute($product, 'name');
+
+        $this->assertSame('CatalogUtils Store Name', $repository->get('simple-1', false, $storeId, true)->getName());
+        $this->assertSame('Simple Product', $repository->get('simple-1', false, 0, true)->getName());
+    }
+
+    /**
+     * @magentoDataFixture Magento/Catalog/_files/product_simple.php
+     */
+    public function testGetByIdWithForceReload(): void
+    {
+        $repository = $this->getProductRepository();
+        $productId = (int)$repository->getBySku('simple')->getId();
+        $originalName = $repository->getById($productId)->getName();
+
+        $repository->getById($productId)->setName('Unsaved name');
+        $this->assertSame('Unsaved name', $repository->getById($productId)->getName());
+        $this->assertSame($originalName, $repository->getById($productId, false, null, true)->getName());
+    }
+
+    /**
+     * @magentoDataFixture Magento/Catalog/_files/multiple_products.php
+     */
+    public function testGetFirstProductInListingWithStatusFilterAndSort(): void
+    {
+        $repository = $this->getProductRepository();
+        $builder = $repository->getSearchCriteriaBuilder();
+        $builder->addFilter(new Filter([
+            Filter::KEY_FIELD => 'sku',
+            Filter::KEY_CONDITION_TYPE => 'in',
+            Filter::KEY_VALUE => ['simple1', 'simple2', 'simple3'],
+        ]));
+        $builder->addStatusFilter(Status::STATUS_ENABLED);
+        $builder->addSortByPrimaryKey();
+
+        $this->assertSame('simple2', $repository->getFirstProductInListing($builder)->getSku());
+    }
+
+    /**
+     * @magentoDataFixture Magento/Catalog/_files/multiple_products.php
+     */
+    public function testGetFirstProductInListingRequestsFirstPage(): void
+    {
+        $objectManager = ObjectManager::getInstance();
+        $builder = new class(
+            $objectManager->get(ObjectFactory::class),
+            $objectManager->create(FilterGroupBuilder::class),
+            $objectManager->create(SortOrderBuilder::class),
+            $objectManager->get(StoreManagerInterface::class)
+        ) extends ProductSearchCriteriaBuilder {
+            public ?ProductSearchCriteria $createdSearchCriteria = null;
+
+            public function create()
+            {
+                $this->createdSearchCriteria = parent::create();
+                return $this->createdSearchCriteria;
+            }
+        };
+
+        $this->getProductRepository()->getFirstProductInListing($builder);
+
+        $this->assertInstanceOf(ProductSearchCriteria::class, $builder->createdSearchCriteria);
+        $this->assertSame(1, $builder->createdSearchCriteria->getCurrentPage());
+        $this->assertSame(1, $builder->createdSearchCriteria->getPageSize());
     }
 
     /**
