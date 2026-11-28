@@ -10,6 +10,7 @@ use Magento\Framework\Api\ObjectFactory;
 use Magento\Framework\Api\Search\FilterGroup;
 use Magento\Framework\Api\Search\FilterGroupBuilder;
 use Magento\Framework\Api\Search\SearchCriteria;
+use Magento\Framework\Api\SortOrder;
 use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -40,6 +41,27 @@ class ProductSearchCriteriaBuilderTest extends TestCase
         $this->assertSame(ProductInterface::STATUS, $this->addedFilters[0]->getField());
         $this->assertSame('eq', $this->addedFilters[0]->getConditionType());
         $this->assertSame(1, $this->addedFilters[0]->getValue());
+    }
+
+    public function testAddStatusFilterWithDisabledStatus(): void
+    {
+        $builder = $this->createBuilder();
+        $this->assertTrue($builder->addStatusFilter(2));
+
+        $builder->create();
+        $this->assertCount(1, $this->addedFilters);
+        $this->assertSame(2, $this->addedFilters[0]->getValue());
+    }
+
+    public function testSortOrderIsPassedToCreatedCriteria(): void
+    {
+        $builder = $this->createBuilder();
+        $builder->addSortByPrimaryKey();
+        $builder->create();
+
+        $sortOrders = $this->createdArguments['data'][SearchCriteria::SORT_ORDERS];
+        $this->assertCount(1, $sortOrders);
+        $this->assertInstanceOf(SortOrder::class, $sortOrders[0]);
     }
 
     public function testCombinedFiltersEndUpInSeparateFilterGroups(): void
@@ -89,6 +111,11 @@ class ProductSearchCriteriaBuilderTest extends TestCase
         $sortOrderBuilder = $this->getMockBuilder(SortOrderBuilder::class)
             ->disableOriginalConstructor()
             ->getMock();
+        $sortOrderBuilder->method('setDirection')->willReturnSelf();
+        $sortOrderBuilder->method('setField')->willReturnSelf();
+        $sortOrderBuilder->method('create')->willReturnCallback(
+            fn () => $this->getMockBuilder(SortOrder::class)->disableOriginalConstructor()->getMock()
+        );
 
         $storeManager = $this->getMockBuilder(StoreManagerInterface::class)
             ->disableOriginalConstructor()
