@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 03 December 2026
+### Fixed
+- `CommonSearchCriteriaBuilder::create()` no longer fails because the search criteria class is missing.
+- `ProductRepository::save()` now passes `$saveOptions` to Magento instead of ignoring it.
+- `getFirstProductInListing()` now requests page 1 instead of page 0 when looking up the first product.
+
 ## [1.1.0] - 25 November 2026
 ### Added
 - `ProductRepository` now implements Magento's `ProductRepositoryInterface` and adds `createNewProduct()` and `getFirstProductInListing()` helpers
